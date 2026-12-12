@@ -1,0 +1,35 @@
+version: "1.0"
+name: "ecommerce-refund-guard"
+default_mode: "fail_closed"
+solver_timeout_ms: 50
+
+tools:
+  check_warehouse_return:
+    extract_facts:
+      entity_key: "args.order_id"
+      fields:
+        return_status:
+          path: "status"
+          type: "str"
+        order_total:
+          path: "total"
+          type: "float"
+
+  refund_order:
+    entity_key: "args.order_id"
+    rules:
+      - id: "require-verified-return"
+        stage: "temporal"
+        must_precede: "check_warehouse_return"
+        where: "facts.return_status == 'RECEIVED'"
+        max_calls: 1
+        message: "Warehouse return must be RECEIVED and refunded at most once."
+
+      - id: "enforce-refund-bounds"
+        stage: "invariant"
+        variables:
+          amount: "args.amount"
+          order_total: "facts.order_total"
+          max_limit: 250.0
+        formula: "0 < amount <= max_limit and amount <= order_total"
+        message: "Refund amount must be positive, <= 250.0, and <= verified order total."

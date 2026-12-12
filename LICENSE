@@ -1,0 +1,16 @@
+Copyright (c) 2026 Denis Stocker (QEDGuard). All rights reserved.
+
+EVALUATION & BINARY USE LICENSE
+
+Permission is hereby granted, free of charge, to any person or organization
+obtaining a copy of the QEDGuard CLI binary and accompanying example policies
+to install and execute the software for internal evaluation, development,
+and testing purposes.
+
+Restrictions:
+1. You may not reverse engineer, decompile, disassemble, or attempt to
+   derive the source code of the QEDGuard CLI binary.
+2. You may not redistribute, sublicense, rent, lease, or offer the software
+   as a hosted service to third parties without prior written permission.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
