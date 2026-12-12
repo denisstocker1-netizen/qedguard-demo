@@ -1,19 +1,19 @@
 # QEDGuard
 
-**Deterministic, SMT-verified runtime policy firewall for AI agents using the Model Context Protocol (MCP).**
+**Deterministic, Z3 SMT-verified runtime policy firewall for AI agents using the Model Context Protocol (MCP).**
 
-QEDGuard sits as a transparent `stdio` proxy between an MCP host (such as Claude Desktop, Cursor, or an agent runtime) and downstream MCP tool servers. Before any tool call is forwarded, QEDGuard evaluates temporal execution guards and formal mathematical invariants using the [Z3 SMT solver](https://github.com/Z3Prover/z3), recording every decision in a tamper-evident SHA-256 hash-chained audit log.
+QEDGuard sits as a transparent `stdio` proxy between an MCP host (such as Claude Desktop, Cursor, or a custom agent runtime) and downstream MCP tool servers. Before any tool call is forwarded, QEDGuard evaluates temporal execution guards and formal mathematical invariants using the Z3 SMT solver, recording every decision in a tamper-evident SHA-256 hash-chained audit log.
 
 ---
 
 ## Why QEDGuard?
 
-Prompt-based guardrails and LLM-as-a-judge checks are probabilistic and can be bypassed via prompt injection or multi-step reasoning drift. QEDGuard enforces deterministic, non-bypassable invariants at the protocol boundary:
+Prompt-based guardrails and LLM-as-a-judge checks are probabilistic and can be bypassed via prompt injection or multi-step reasoning drift. QEDGuard enforces deterministic invariants at the protocol boundary:
 
 - **Fail-Closed by Default:** Unregistered tools, missing entity correlation keys, malformed arguments, or Z3 solver timeouts default to `BLOCKED`.
 - **Two-Stage Verification:**
   1. **Temporal & State Guards:** Enforces prerequisite tool calls (`must_precede`), call limits (`max_calls`), and verified session state conditions (`where`) scoped per entity (e.g., `order_id`).
-  2. **Z3 SMT Invariants:** Compiles policy formulas via a restricted Python AST compiler (no `eval()`) into Z3 constraints and proves that no counterexample violates the rule.
+  2. **Z3 SMT Invariants:** Compiles policy formulas into Z3 constraints and proves that no counterexample violates the rule.
 - **Static Startup Validation:** Policies are checked for schema validity and Z3 satisfiability before the proxy starts, catching contradictory rules at load time.
 - **Tamper-Evident Audit Trail:** Appends every `ALLOWED` / `BLOCKED` decision, latency metric, and counterexample to a SHA-256 hash-chained JSONL log.
 
@@ -45,16 +45,15 @@ Prompt-based guardrails and LLM-as-a-judge checks are probabilistic and can be b
 
 ---
 
-## Installation
+## Installation (Prebuilt CLI Binary)
 
-Requires Python 3.10+.
+Download the standalone `qedguard` CLI binary (includes the bundled Z3 SMT solver — no Python package dependencies required):
 
 ```bash
-git clone https://github.com/<your-username>/qedGuard.git
-cd qedGuard
-python3 -m venv .venv
-source .venv/bin/activate
-pip install .
+# Linux (x86_64)
+curl -L https://github.com/denisstocker1-netizen/qedguard-demo/releases/latest/download/qedguard -o qedguard
+chmod +x qedguard
+sudo mv qedguard /usr/local/bin/
 ```
 
 Verify the CLI installation:
@@ -62,6 +61,28 @@ Verify the CLI installation:
 ```bash
 qedguard --help
 ```
+
+---
+
+## Interactive Showcase Demo
+
+Clone this repository to run the end-to-end E-Commerce MCP firewall showcase (requires Python 3.10+ with `mcp` and `anyio` for the mock server and client):
+
+```bash
+git clone https://github.com/denisstocker1-netizen/qedguard-demo.git
+cd qedguard-demo
+pip install mcp anyio
+python3 examples/run_demo.py
+```
+
+The showcase demonstrates:
+1. Transparent MCP tool discovery (`tools/list`)
+2. Fail-closed blocking of unregistered tools (`drop_customer_table`)
+3. Temporal enforcement (`check_warehouse_return` must precede `refund_order`)
+4. Verified fact extraction from downstream tool responses (`order_total = 120.0`)
+5. Z3 counterexample generation on prompt-injected over-refund attempts (`amount = 180.0`)
+6. Compliant execution within proven bounds (`amount = 80.0`)
+7. Cryptographic verification of the SHA-256 audit log
 
 ---
 
@@ -144,7 +165,7 @@ Wrap an existing MCP server entry in `claude_desktop_config.json` without changi
 {
   "mcpServers": {
     "ecommerce-guarded": {
-      "command": "/path/to/.venv/bin/qedguard",
+      "command": "/usr/local/bin/qedguard",
       "args": [
         "wrap",
         "--policy",
@@ -162,43 +183,21 @@ Wrap an existing MCP server entry in `claude_desktop_config.json` without changi
 
 ---
 
-## Project Structure
+## Repository Contents
 
 ```text
-qedGuard/
+qedguard-demo/
 ├── examples/
-│   └── refund_policy.yaml          # Reference e-commerce refund policy
-├── src/qedGuard/
-│   ├── adapters/
-│   │   └── mcp_stdio.py            # Transparent MCP stdio proxy adapter
-│   ├── core/
-│   │   ├── audit.py                # SHA-256 hash-chained JSONL audit logger & verifier
-│   │   ├── compiler.py             # Safe Python AST -> Z3 expression compiler
-│   │   ├── engine.py               # Two-stage PolicyEngine (Temporal + Z3 SMT)
-│   │   └── session.py              # Entity-isolated session execution & fact store
-│   ├── policy/
-│   │   ├── loader.py               # YAML loader + static Z3 satisfiability check
-│   │   └── schema.py               # Pydantic policy models
-│   └── cli.py                      # CLI entrypoint (check, wrap, audit verify)
-├── test/
-│   ├── test_audit.py               # Hash-chain & tamper-detection tests
-│   ├── test_compiler_and_session.py# AST safety, Z3 types, and entity isolation tests
-│   ├── test_engine.py              # End-to-end engine & counterexample tests
-│   ├── test_mcp_e2e.py             # Full subprocess MCP client/proxy/server E2E test
-│   └── test_policy_loader.py       # Schema & contradictory invariant rejection tests
-└── pyproject.toml
+│   ├── mock_ecommerce_server.py    # Reference downstream MCP server
+│   ├── refund_policy.yaml          # Reference e-commerce refund policy
+│   └── run_demo.py                 # Interactive 7-step showcase script
+├── LICENSE                         # Evaluation & Binary Use License
+└── README.md
 ```
 
 ---
 
-## Running the Test Suite
+## License & Enterprise Access
 
-```bash
-pytest -v
-```
-
----
-
-## License
-
-MIT
+The `qedguard` CLI binary and example policies are provided under the [Evaluation & Binary Use License](LICENSE).  
+For source access, multi-node deployments, or custom enterprise policy support, visit [qedguard.com](https://qedguard.com) or contact `denis@qedguard.com`.
