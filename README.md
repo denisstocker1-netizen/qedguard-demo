@@ -51,7 +51,7 @@ Download the standalone `qedguard` CLI binary (includes the bundled Z3 SMT solve
 
 ```bash
 # Linux (x86_64)
-curl -L https://github.com/denisstocker1-netizen/qedguard-demo/releases/latest/download/qedguard -o qedguard
+curl -fL https://github.com/denisstocker1-netizen/qedguard-demo/releases/latest/download/qedguard -o qedguard
 chmod +x qedguard
 sudo mv qedguard /usr/local/bin/
 ```
