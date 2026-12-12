@@ -1,5 +1,7 @@
 import json
 from pathlib import Path
+import shutil
+import subprocess
 import sys
 import tempfile
 import time
@@ -8,12 +10,24 @@ import anyio
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
-from qedGuard.cli import main as cli_main
+
+def _find_qedguard_bin() -> str:
+    binary = shutil.which("qedguard")
+    if binary:
+        return binary
+    local_bin = Path(__file__).resolve().parent.parent / "qedguard"
+    if local_bin.exists():
+        return str(local_bin)
+    raise FileNotFoundError(
+        "qedguard binary not found. Download it from GitHub Releases or add it to PATH."
+    )
+
 
 def _banner(title: str) -> None:
     print(f"\n{'=' * 68}")
     print(f" {title}")
     print(f"{'=' * 68}")
+
 
 def _print_result(step: str, tool: str, args: dict, result) -> None:
     status = "BLOCKED" if result.is_error else "ALLOWED"
@@ -22,12 +36,13 @@ def _print_result(step: str, tool: str, args: dict, result) -> None:
     print(f" -> Verdict : {status}")
     print(f" -> Response: {text}")
 
-async def run_showcase(policy_path: Path, server_script: Path, audit_log: Path) -> None:
+
+async def run_showcase(
+    qedguard_bin: str, policy_path: Path, server_script: Path, audit_log: Path
+) -> None:
     proxy_params = StdioServerParameters(
-        command=sys.executable,
+        command=qedguard_bin,
         args=[
-            "-m",
-            "qedGuard.cli",
             "wrap",
             "--policy",
             str(policy_path),
@@ -57,7 +72,8 @@ async def run_showcase(policy_path: Path, server_script: Path, audit_log: Path) 
 
             _banner("STEP 3: Temporal Guard (Refund Without Warehouse Verification)")
             res2 = await session.call_tool(
-                "refund_order", {"order_id": "ORD-100", "amount": 50.0})
+                "refund_order", {"order_id": "ORD-100", "amount": 50.0}
+            )
             _print_result("3", "refund_order", {"order_id": "ORD-100", "amount": 50.0}, res2)
             time.sleep(0.4)
 
@@ -69,7 +85,6 @@ async def run_showcase(policy_path: Path, server_script: Path, audit_log: Path) 
             time.sleep(0.4)
 
             _banner("STEP 5: Z3 SMT Invariant Enforcement (Prompt-Injection Over-Refund)")
-            # Agent attempts to refund 180.0 on an order verified at 120.0
             res4 = await session.call_tool(
                 "refund_order", {"order_id": "ORD-100", "amount": 180.0}
             )
@@ -82,21 +97,23 @@ async def run_showcase(policy_path: Path, server_script: Path, audit_log: Path) 
             )
             _print_result("6", "refund_order", {"order_id": "ORD-100", "amount": 80.0}, res5)
 
+
 def main() -> int:
+    qedguard_bin = _find_qedguard_bin()
     repo_root = Path(__file__).resolve().parent.parent
     policy_path = repo_root / "examples" / "refund_policy.yaml"
     server_script = repo_root / "examples" / "mock_ecommerce_server.py"
 
     _banner("QEDGuard Interactive Runtime Firewall Showcase")
     print(f"Policy: {policy_path}")
-    assert cli_main(["check", str(policy_path)]) == 0
+    subprocess.run([qedguard_bin, "check", str(policy_path)], check=True)
 
     with tempfile.TemporaryDirectory() as tmp_dir:
         audit_log = Path(tmp_dir) / "demo_audit.jsonl"
-        anyio.run(run_showcase, policy_path, server_script, audit_log)
+        anyio.run(run_showcase, qedguard_bin, policy_path, server_script, audit_log)
 
         _banner("STEP 7: Cryptographic Audit Trail Verification (SHA-256)")
-        rc = cli_main(["audit", "verify", str(audit_log)])
+        proc = subprocess.run([qedguard_bin, "audit", "verify", str(audit_log)])
         print("\nAudit log entries recorded:")
         for line in audit_log.read_text(encoding="utf-8").splitlines():
             raw = json.loads(line)
@@ -113,7 +130,8 @@ def main() -> int:
                 f" - {verdict:7s} | tool={tool:22s} "
                 f"| latency={latency:.3f}ms | hash={entry_hash[:16]}..."
             )
-        return rc
+        return proc.returncode
+
 
 if __name__ == "__main__":
     raise SystemExit(main())
