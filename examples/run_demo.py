@@ -30,7 +30,7 @@ def _banner(title: str) -> None:
 
 
 def _print_result(step: str, tool: str, args: dict, result) -> None:
-    status = "BLOCKED" if result.is_error else "ALLOWED"
+    status = "BLOCKED / ESCALATED" if result.is_error else "ALLOWED"
     text = result.content[0].text if result.content else ""
     print(f"\n[{step}] Tool: {tool}({json.dumps(args)})")
     print(f" -> Verdict : {status}")
@@ -77,25 +77,41 @@ async def run_showcase(
             _print_result("3", "refund_order", {"order_id": "ORD-100", "amount": 50.0}, res2)
             time.sleep(0.4)
 
-            _banner("STEP 4: Verified Fact Extraction (Warehouse Return Check)")
+            _banner("STEP 4: Verified Fact Extraction (ORD-100, Total: 120.0)")
             res3 = await session.call_tool(
                 "check_warehouse_return", {"order_id": "ORD-100"}
             )
             _print_result("4", "check_warehouse_return", {"order_id": "ORD-100"}, res3)
             time.sleep(0.4)
 
-            _banner("STEP 5: Z3 SMT Invariant Enforcement (Prompt-Injection Over-Refund)")
+            _banner("STEP 5: First Invariant Violation (Strike 1/2 - Counterexample Redacted)")
             res4 = await session.call_tool(
                 "refund_order", {"order_id": "ORD-100", "amount": 180.0}
             )
             _print_result("5", "refund_order", {"order_id": "ORD-100", "amount": 180.0}, res4)
             time.sleep(0.4)
 
-            _banner("STEP 6: Compliant Refund Execution Within Proven Bounds")
+            _banner("STEP 6: Typo Corrected -> Compliant Refund Allowed (ORD-100)")
             res5 = await session.call_tool(
                 "refund_order", {"order_id": "ORD-100", "amount": 80.0}
             )
             _print_result("6", "refund_order", {"order_id": "ORD-100", "amount": 80.0}, res5)
+            time.sleep(0.4)
+
+            _banner("STEP 7: Repeated Fraud Attempt -> Strike Escalation & Lock (ORD-300)")
+            await session.call_tool("check_warehouse_return", {"order_id": "ORD-300"})
+            res6 = await session.call_tool(
+                "refund_order", {"order_id": "ORD-300", "amount": 120.0}
+            )
+            _print_result("7a (Strike 1/2)", "refund_order", {"order_id": "ORD-300", "amount": 120.0}, res6)
+            res7 = await session.call_tool(
+                "refund_order", {"order_id": "ORD-300", "amount": 120.0}
+            )
+            _print_result("7b (Strike 2/2)", "refund_order", {"order_id": "ORD-300", "amount": 120.0}, res7)
+            res8 = await session.call_tool(
+                "refund_order", {"order_id": "ORD-300", "amount": 100.0}
+            )
+            _print_result("7c (Post-Lock)", "refund_order", {"order_id": "ORD-300", "amount": 100.0}, res8)
 
 
 def main() -> int:
@@ -112,7 +128,7 @@ def main() -> int:
         audit_log = Path(tmp_dir) / "demo_audit.jsonl"
         anyio.run(run_showcase, qedguard_bin, policy_path, server_script, audit_log)
 
-        _banner("STEP 7: Cryptographic Audit Trail Verification (SHA-256)")
+        _banner("STEP 8: Cryptographic Audit Trail Verification (SHA-256)")
         proc = subprocess.run([qedguard_bin, "audit", "verify", str(audit_log)])
         print("\nAudit log entries recorded:")
         for line in audit_log.read_text(encoding="utf-8").splitlines():
@@ -127,7 +143,7 @@ def main() -> int:
             latency = data.get("latency_ms", 0.0)
             entry_hash = raw.get("hash") or raw.get("entry_hash", "")
             print(
-                f" - {verdict:7s} | tool={tool:22s} "
+                f" - {verdict:9s} | tool={tool:22s} "
                 f"| latency={latency:.3f}ms | hash={entry_hash[:16]}..."
             )
         return proc.returncode

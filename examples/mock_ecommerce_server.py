@@ -7,6 +7,7 @@ import mcp_types as types
 ORDERS = {
     "ORD-100": {"status": "RECEIVED", "total": 120.0},
     "ORD-200": {"status": "PENDING", "total": 80.0},
+    "ORD-300": {"status": "RECEIVED", "total": 100.0},
 }
 
 async def handle_list_tools(
@@ -30,7 +31,8 @@ async def handle_list_tools(
                 input_schema={
                     "type": "object",
                     "properties": {
-                        "order_id": {"type": "number"},
+                        "order_id": {"type": "string"},
+                        "amount": {"type": "number"},
                     },
                     "required": ["order_id", "amount"],
                 },

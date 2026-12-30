@@ -2,6 +2,7 @@ version: "1.0"
 name: "ecommerce-refund-guard"
 default_mode: "fail_closed"
 solver_timeout_ms: 50
+redact_counterexample: true
 
 tools:
   check_warehouse_return:
@@ -27,9 +28,11 @@ tools:
 
       - id: "enforce-refund-bounds"
         stage: "invariant"
+        on_violation: "escalate"
+        max_violations_before_escalate: 2
         variables:
           amount: "args.amount"
           order_total: "facts.order_total"
           max_limit: 250.0
         formula: "0 < amount <= max_limit and amount <= order_total"
-        message: "Refund amount must be positive, <= 250.0, and <= verified order total."
+        message: "Refund amount must be positive, <= 250.0, and <= verified order total. Please double-check for a typo."
